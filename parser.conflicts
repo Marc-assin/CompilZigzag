@@ -1,0 +1,106 @@
+
+** Conflict (shift/reduce) in state 55.
+** Token involved: TTimes
+** This state is reached from file after reading:
+
+std option(TPub) TFn TIdent TLpar TLacc TNot expr
+
+** The derivations that appear below have the following common factor:
+** (The question mark symbol (?) represents the spot where the derivations begin to differ.)
+
+file 
+std list(fundef) EOF 
+    fundef list(fundef) 
+    option(TPub) TFn TIdent TLpar loption(separated_nonempty_list(TComma,param)) TRpar type_stmt block 
+                                  separated_nonempty_list(TComma,param) 
+                                  param 
+                                  block 
+                                  TLacc list(stmt) TRacc 
+                                        stmt list(stmt) 
+                                        expr TSemicolon 
+                                        (?)
+
+** In state 55, looking ahead at TTimes, shifting is permitted
+** because of the following sub-derivation:
+
+TNot expr 
+     expr binop expr 
+          . TTimes 
+
+** In state 55, looking ahead at TTimes, reducing production
+** expr -> TNot expr
+** is permitted because of the following sub-derivation:
+
+expr binop expr // lookahead token appears because binop can begin with TTimes
+TNot expr . 
+
+** Conflict (shift/reduce) in state 54.
+** Token involved: TTimes
+** This state is reached from file after reading:
+
+std option(TPub) TFn TIdent TLpar TLacc TMinus expr
+
+** The derivations that appear below have the following common factor:
+** (The question mark symbol (?) represents the spot where the derivations begin to differ.)
+
+file 
+std list(fundef) EOF 
+    fundef list(fundef) 
+    option(TPub) TFn TIdent TLpar loption(separated_nonempty_list(TComma,param)) TRpar type_stmt block 
+                                  separated_nonempty_list(TComma,param) 
+                                  param 
+                                  block 
+                                  TLacc list(stmt) TRacc 
+                                        stmt list(stmt) 
+                                        expr TSemicolon 
+                                        (?)
+
+** In state 54, looking ahead at TTimes, shifting is permitted
+** because of the following sub-derivation:
+
+TMinus expr 
+       expr binop expr 
+            . TTimes 
+
+** In state 54, looking ahead at TTimes, reducing production
+** expr -> TMinus expr
+** is permitted because of the following sub-derivation:
+
+expr binop expr // lookahead token appears because binop can begin with TTimes
+TMinus expr . 
+
+** Conflict (shift/reduce) in state 49.
+** Tokens involved: TTimes TSupeq TSup TPlus TOr TNeq TMinus TInfeq TInf TEqq TAnd
+** The following explanations concentrate on token TTimes.
+** This state is reached from file after reading:
+
+std option(TPub) TFn TIdent TLpar TLacc expr binop expr
+
+** The derivations that appear below have the following common factor:
+** (The question mark symbol (?) represents the spot where the derivations begin to differ.)
+
+file 
+std list(fundef) EOF 
+    fundef list(fundef) 
+    option(TPub) TFn TIdent TLpar loption(separated_nonempty_list(TComma,param)) TRpar type_stmt block 
+                                  separated_nonempty_list(TComma,param) 
+                                  param 
+                                  block 
+                                  TLacc list(stmt) TRacc 
+                                        stmt list(stmt) 
+                                        expr TSemicolon 
+                                        (?)
+
+** In state 49, looking ahead at TTimes, shifting is permitted
+** because of the following sub-derivation:
+
+expr binop expr 
+           expr binop expr 
+                . TTimes 
+
+** In state 49, looking ahead at TTimes, reducing production
+** expr -> expr binop expr
+** is permitted because of the following sub-derivation:
+
+expr binop expr // lookahead token appears because binop can begin with TTimes
+expr binop expr . 

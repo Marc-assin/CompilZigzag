@@ -51,27 +51,29 @@ let () =
        n'est détectée.
        La fonction Lexer.token est utilisée par Parser.prog pour obtenir
        le prochain token. *)
-    let p = Parser.prog Lexer.token buf in
+    let p = Parser.file Lexer.token buf in
     close_in f;
 
     (* On s'arrête ici si on ne veut faire que le parsing *)
     if !parse_only then exit 0;
 
-    Interp.prog p
+    (* Interp.prog p *)
   with
     | Lexer.Lexing_error c ->
 	(* Erreur lexicale. On récupère sa position absolue et
 	   on la convertit en numéro de ligne *)
 	localisation (Lexing.lexeme_start_p buf);
-	eprintf "Erreur lexicale: %s@." c;
+	eprintf "Erreur lexicale: %c@." c;
 	exit 1
-    | Parser.Error ->
+    | Ast.Parsing_error s ->
 	(* Erreur syntaxique. On récupère sa position absolue et on la
 	   convertit en numéro de ligne *)
 	localisation (Lexing.lexeme_start_p buf);
-	eprintf "Erreur syntaxique@.";
+	eprintf "%s@." s;
 	exit 1
-    | Interp.Error s->
+    (* | Interp.Error s->
 	(* Erreur pendant l'interprétation *)
 	eprintf "Erreur : %s@." s;
-	exit 1
+	exit 1*)
+    
+
