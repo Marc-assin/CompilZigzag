@@ -42,6 +42,8 @@
 %token <string> TString
 %token <string> TInt
 
+%nonassoc TIf
+%nonassoc TElse
 %left TOr
 %left TAnd 
 %nonassoc TEqq TNeq TSup TSupeq TInf TInfeq
