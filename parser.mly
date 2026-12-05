@@ -3,7 +3,6 @@
 %}
 
 %token TBreak
-%token TStd
 %token EOF
 %token TContinue
 %token TAnd
@@ -42,25 +41,21 @@
 %token <string> TIdent
 %token <string> TString
 %token <string> TInt
-%token TDebug
-%token TPrint
 
-%nonassoc TIf
-%nonassoc TElse
 %left TOr
-%left TAnd 
+%left TAnd
 %nonassoc TEqq TNeq TSup TSupeq TInf TInfeq
-%left TPlus TMinus 
+%left TPlus TMinus
+%left TTimes
 %nonassoc TNeg TNot
-%left TLpar
 
 %start <Ast.program> file
 %%
 
 file : std f = fundef* EOF {AProgram(f)}
 
-std : TConst TStd TEqual b = TBuiltin TLpar s = TString TRpar TSemicolon
-        { if b = "import" && s = "std" then () else raise (Ast.Parsing_error (Format.sprintf ("Oublié d'importer std: %s|%s") b s))}
+std : TConst st = TIdent TEqual b = TBuiltin TLpar s = TString TRpar TSemicolon
+        { if b = "import" && s = "std" && st = "std" then () else raise (Ast.Parsing_error (Format.sprintf ("Module std mal importé. Devrait être \"const std = @import(\"std\");")))}
 
 fundef : pub = TPub? TFn s = TIdent TLpar p = separated_list(TComma, param) TRpar t = type_stmt b = block 
         { AFundef ( (match pub with 
@@ -112,8 +107,8 @@ simple_stmt : b = block
         { AAssign (None, e) }
     | i = TIdent TEqual e = expr TSemicolon
         { AAssign (Some i, e) }
-    | TStd TPoint TDebug TPoint TPrint TLpar s = TString TComma TPoint TLacc p = separated_list(TComma, expr) TRacc TRpar TSemicolon
-        { APrint (s, p) }
+    | st = TIdent TPoint d = TIdent TPoint pr = TIdent TLpar s = TString TComma TPoint TLacc p = separated_list(TComma, expr) TRacc TRpar TSemicolon
+        { if (st = "std") && (d = "debug") && (pr = "print") then APrint (s, p) else raise (Ast.Parsing_error (Format.sprintf "\"%s.%s.%s\" is not \"std.debug.print\"." st d pr))}
 
 else_stmt : TElse b = block 
         { b }
@@ -133,14 +128,14 @@ expr :
         { AUop(UNeg, e) }
     | e1 = expr b = binop e2 = expr 
         { ABop (b, e1, e2) }
-    | f = TIdent TLpar e = separated_list(TComma, expr) TRpar %prec TLpar
+    | f = TIdent TLpar e = separated_list(TComma, expr) TRpar
         { AFun (f, e)}
     | f = TBuiltin TLpar e = separated_list(TComma, expr) TRpar
         { AFun (f, e)}
     | TLpar e = expr TRpar 
         { e }
 
-binop :
+%inline binop :
     TEqq
         { BEq }
     | TNeq
