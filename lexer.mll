@@ -37,8 +37,6 @@ rule token = parse
     | ">=" { TSupeq }
     | '!' { TNot }
     | "break" { TBreak }
-    | "print" { TPrint }
-    | "debug" { TDebug }
     | "continue" { TContinue }
     | "and" { TAnd }
     | "const" { TConst }
@@ -52,8 +50,7 @@ rule token = parse
     | "unreachable" { TUnreachable }
     | "var" { TVar }
     | "while" { TWhile }
-    | "std" { TStd }
-    | '"' (([^'"' '\\'] | "\\" _)* as s) '"' { TString s }
+    | '"' (([^'"' '\\' '\n'] | "\\" ['"' 'n' 't' '\\'])* as s) '"' { TString s }
     | number as n { TInt n }
     | '@' (ident as i) { TBuiltin (i) }
     | ident as s { TIdent (s)}
