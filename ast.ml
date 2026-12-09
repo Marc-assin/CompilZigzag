@@ -47,5 +47,6 @@ and bop =
   | BOr
 
 and typ =
+    Arrow_t of typ list * typ |
+    Var_t of typ |
     Void_t | Bool_t | Int_t | I64_t | U64_t | Noreturn_t
-
