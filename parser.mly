@@ -109,60 +109,60 @@ stmt : e = expr TSemicolon
 simple_stmt : b = block
         { b }
     | TUnder TEqual e = expr TSemicolon
-        { AAssign (None, e) }
+        { {.expr = AAssign (None, e); .loc = $loc} }
     | i = TIdent TEqual e = expr TSemicolon
-        { AAssign (Some i, e) }
+        { {.expr = AAssign (Some i, e); .loc = $loc} }
     | TStd TPoint TDebug TPoint TPrint TLpar s = TString TComma TPoint TLacc p = separated_list(TComma, expr) TRacc TRpar TSemicolon
-        { APrint (s, p) }
+        { {.expr = APrint (s, p); .loc = $loc} }
 
 else_stmt : TElse b = block 
-        { b }
+        { {.expr = b.expr; .loc = $loc} }
     | TElse TIf TLpar ex = expr TRpar b = block el = else_stmt?
-        { AIf (ex, b, el)}
+        { {.expr = AIf (ex, b, el); .loc = $loc} }
 
 expr :
     | i = TInt
-        { AInt i }
+        { {.expr = AInt i; .loc = $loc} }
     | i = TIdent
-        { AIdent i }
+        { {.expr = AIdent i; .loc = $loc} }
     | TUnreachable
-        { AUnreachable }
+        { {.expr = AUnreachable; .loc = $loc} }
     | TNot e = expr 
-        { AUop(UNot, e)}
+        { {.expr = AUop(UNot, e); .loc = $loc} }
     | TMinus e = expr %prec TNeg
-        { AUop(UNeg, e) }
+        { {.expr = AUop(UNeg, e); .loc = $loc} }
     | e1 = expr b = binop e2 = expr 
-        { ABop (b, e1, e2) }
+        { {.expr = ABop (b, e1, e2); .loc = $loc }
     | f = TIdent TLpar e = separated_list(TComma, expr) TRpar %prec TLpar
-        { AFun (f, e)}
+        { {.expr = AFun (f, e); .loc = $loc} }
     | f = TBuiltin TLpar e = separated_list(TComma, expr) TRpar
-        { AFun (f, e)}
+        { {.expr = AFun (f, e); .loc = $loc}}
     | TLpar e = expr TRpar 
-        { e }
+        { {.expr = e.expr; .loc = $loc} }
 
 binop :
     TEqq
-        { BEq }
+        { { .expr = BEq; .loc = $loc} }
     | TNeq
-        { BNeq }
+        { { .expr = BNeq; .loc = $loc} }
     | TInf
-        { BLt }
+        { { .expr = BLt; .loc = $loc} }
     | TInfeq
-        { BLeq }
+        { { .expr = BLeq; .loc = $loc} }
     | TSup
-        { BGt }
+        { { .expr = BGt; .loc = $loc} }
     | TSupeq
-        { BGeq }
+        { { .expr = BGeq; .loc = $loc} }
     | TPlus
-        { BAdd }
+        { { .expr = BAdd; .loc = $loc} }
     | TMinus 
-        { BSub }
+        { { .expr = BSub; .loc = $loc} }
     | TTimes
-        { BMul }
+        { { .expr = BMul; .loc = $loc} }
     | TAnd 
-        { BAnd }
+        { { .expr = BAnd; .loc = $loc} }
     | TOr 
-        { BOr }
+        { { .expr = BOr; .loc = $loc} }
 
 
 
