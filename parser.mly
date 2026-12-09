@@ -85,9 +85,9 @@ stmt : e = expr TSemicolon
     | TReturn e = expr? TSemicolon
         { {expr = AReturn e; loc = $loc} }
     | TConst s = TIdent TColon t2 = type_stmt TEqual e = expr TSemicolon
-        { {expr = ADecl (AConst, s, t2, e); loc = $loc} }
+        { {expr = ADecl ({expr = AConst; loc = $loc}, s, t2, e); loc = $loc} }
     | TVar s = TIdent TColon t2 = type_stmt TEqual e = expr TSemicolon
-        { {expr = ADecl (AVar, s, t2, e); loc = $loc} }
+        { {expr = ADecl ({expr = AVar; loc = $loc}, s, t2, e); loc = $loc} }
     | TIf TLpar ex = expr TRpar b = block e = else_stmt?
         { {expr = AIf (ex, b, e); loc = $loc} }
     | TWhile TLpar e = expr TRpar b = block
@@ -111,7 +111,7 @@ simple_stmt : b = block
         { if (st = "std") && (d = "debug") && (pr = "print") then {expr = APrint (s, p); loc = $loc} else raise (Ast.Parsing_error (Format.sprintf "\"%s.%s.%s\" is not \"std.debug.print\"." st d pr))}
 
 else_stmt : TElse b = block 
-        { {expr = bexpr; loc = $loc} }
+        { {expr = b.expr; loc = $loc} }
     | TElse TIf TLpar ex = expr TRpar b = block el = else_stmt?
         { {expr = AIf (ex, b, el); loc = $loc} }
 
@@ -133,31 +133,31 @@ expr :
     | f = TBuiltin TLpar e = separated_list(TComma, expr) TRpar
         { {expr = AFun (f, e); loc = $loc}}
     | TLpar e = expr TRpar 
-        { {expr = eexpr; loc = $loc} }
+        { {expr = e.expr; loc = $loc} }
 
 %inline binop :
     TEqq
-        { { expr = BEq; loc = $loc} }
+        { BEq }
     | TNeq
-        { { expr = BNeq; loc = $loc} }
+        { BNeq }
     | TInf
-        { { expr = BLt; loc = $loc} }
+        { BLt }
     | TInfeq
-        { { expr = BLeq; loc = $loc} }
+        { BLeq }
     | TSup
-        { { expr = BGt; loc = $loc} }
+        { BGt }
     | TSupeq
-        { { expr = BGeq; loc = $loc} }
+        { BGeq }
     | TPlus
-        { { expr = BAdd; loc = $loc} }
+        { BAdd }
     | TMinus 
-        { { expr = BSub; loc = $loc} }
+        { BSub }
     | TTimes
-        { { expr = BMul; loc = $loc} }
+        { BMul }
     | TAnd 
-        { { expr = BAnd; loc = $loc} }
+        { BAnd }
     | TOr 
-        { { expr = BOr; loc = $loc} }
+        { BOr }
 
 
 
