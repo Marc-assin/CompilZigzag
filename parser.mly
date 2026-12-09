@@ -52,52 +52,52 @@
 %start <Ast.program> file
 %%
 
-file : std f = fundef* EOF {AProgram(f)}
+file : std f = fundef* EOF {{.expr = AProgram(f); .loc = $loc}}
 
 std : TConst st = TIdent TEqual b = TBuiltin TLpar s = TString TRpar TSemicolon
         { if b = "import" && s = "std" && st = "std" then () else raise (Ast.Parsing_error (Format.sprintf ("Module std mal importé. Devrait être \"const std = @import(\"std\");")))}
 
 fundef : pub = TPub? TFn s = TIdent TLpar p = separated_list(TComma, param) TRpar t = type_stmt b = block 
-        { AFundef ( (match pub with 
-                    | Some _ -> true 
-                    | None -> false), s, p, t, b)}
+        { {.expr = AFundef ( (match pub with
+                    | Some _ -> true
+                    | None -> false), s, p, t, b); .loc = $loc}}
 
 param :
-        | b = block { b }
-        | TUnder TColon t = type_stmt { AParam (None, t)}
-        | s = TIdent TColon t = type_stmt { AParam (Some s, t)}
+        (* | b = block { b } *)
+        | TUnder TColon t = type_stmt { {.expr = AParam (None, t); .loc = $loc} }
+        | s = TIdent TColon t = type_stmt { {.expr = AParam (Some s, t); .loc = $loc} }
 
 type_stmt : s = TIdent
         { match s with
-            | "void" -> Void_t 
-            | "bool" -> Bool_t 
-            | "i64" -> I64_t 
-            | "u64" -> U64_t 
+            | "void" -> Void_t
+            | "bool" -> Bool_t
+            | "i64" -> I64_t
+            | "u64" -> U64_t
             | "noreturn" -> Noreturn_t
             | _ -> raise (Ast.Parsing_error (Format.sprintf "\"%s\" is not a type." s))
         }
 
 block : TLacc sl = stmt* TRacc
-        { ABlock sl }
+        { {.expr = ABlock sl; .loc = $loc} }
 
 stmt : e = expr TSemicolon
         { e }
     | TReturn e = expr? TSemicolon
-        { AReturn e }
+        { {.expr = AReturn e; .loc = $loc} }
     | TConst s = TIdent TColon t2 = type_stmt TEqual e = expr TSemicolon
-        { ADecl (AConst, s, t2, e) }
+        { {.expr = ADecl (AConst, s, t2, e); .loc = $loc} }
     | TVar s = TIdent TColon t2 = type_stmt TEqual e = expr TSemicolon
-        { ADecl (AVar, s, t2, e) }
+        { {.expr = ADecl (AVar, s, t2, e); .loc = $loc} }
     | TIf TLpar ex = expr TRpar b = block e = else_stmt?
-        { AIf (ex, b, e) }
+        { {.expr = AIf (ex, b, e); .loc = $loc} }
     | TWhile TLpar e = expr TRpar b = block
-        { AWhile (e, b) }
+        { {.expr = AWhile (e, b); .loc = $loc} }
     | TBreak TSemicolon
-        { ABreak }
+        { {.expr = ABreak; .loc = $loc} }
     | TContinue TSemicolon
-        { AContinue }
+        { {.expr = AContinue; .loc = $loc} }
     | TDefer s = simple_stmt
-        { ADefer s}
+        { {.expr = ADefer s; .loc = $loc} }
     | s = simple_stmt
         { s }
 

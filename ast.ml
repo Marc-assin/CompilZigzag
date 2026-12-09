@@ -1,6 +1,12 @@
 exception Parsing_error of string
 
-type program =
+type loc = Lexing.position * Lexing.position
+
+type program = {
+    expr: expr;
+    loc: loc;
+}
+and expr =
   | AProgram of program list
   | AFundef of (bool * string * program list * typ * program)
   | AIdent of string
