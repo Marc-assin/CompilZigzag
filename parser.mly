@@ -106,9 +106,9 @@ simple_stmt : b = block
     | TUnder TEqual e = expr TSemicolon
         { {.expr = AAssign (None, e); .loc = $loc} }
     | i = TIdent TEqual e = expr TSemicolon
-        { AAssign (Some i, e) }
+        { {.expr = AAssign (Some i, e); .loc = $loc} }
     | st = TIdent TPoint d = TIdent TPoint pr = TIdent TLpar s = TString TComma TPoint TLacc p = separated_list(TComma, expr) TRacc TRpar TSemicolon
-        { if (st = "std") && (d = "debug") && (pr = "print") then APrint (s, p) else raise (Ast.Parsing_error (Format.sprintf "\"%s.%s.%s\" is not \"std.debug.print\"." st d pr))}
+        { if (st = "std") && (d = "debug") && (pr = "print") then {.expr = APrint (s, p); .loc = $loc} else raise (Ast.Parsing_error (Format.sprintf "\"%s.%s.%s\" is not \"std.debug.print\"." st d pr))}
 
 else_stmt : TElse b = block 
         { {.expr = b.expr; .loc = $loc} }
@@ -127,9 +127,9 @@ expr :
     | TMinus e = expr %prec TNeg
         { {.expr = AUop(UNeg, e); .loc = $loc} }
     | e1 = expr b = binop e2 = expr 
-        { ABop (b, e1, e2) }
+        { {.expr = ABop (b, e1, e2); .loc = $loc} }
     | f = TIdent TLpar e = separated_list(TComma, expr) TRpar
-        { AFun (f, e)}
+        { {.expr = AFun (f, e); .loc = $loc} }
     | f = TBuiltin TLpar e = separated_list(TComma, expr) TRpar
         { {.expr = AFun (f, e); .loc = $loc}}
     | TLpar e = expr TRpar 
