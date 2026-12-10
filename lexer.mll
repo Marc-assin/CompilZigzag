@@ -9,8 +9,10 @@ let letter = ['a'-'z' 'A'-'Z' '_']
 let ident = letter (letter | digit)*
 let blank = [' '  '\t' '\r']
 let hex_digit = digit | ['a'-'f'] | ['A'-'F']
-let number = '-'? digit (digit | '_')*
-            | '-'? "0x" hex_digit (hex_digit | '_')*
+(* let number = '-'? digit (digit | '_')*
+            | '-'? "0x" hex_digit (hex_digit | '_')* *)
+let number = digit (digit | '_')*
+            | "0x" hex_digit (hex_digit | '_')*
 
 rule token = parse 
     | blank { token lexbuf }
@@ -26,7 +28,7 @@ rule token = parse
     | ';' { TSemicolon }
     | '_' { TUnder }
     | '.' { TPoint }
-    | '+' { TPlus}
+    | '+' { TPlus }
     | '-' { TMinus }
     | '*' { TTimes }
     | "==" { TEqq }

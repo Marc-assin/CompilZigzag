@@ -20,11 +20,93 @@ let check_type p =
                                        else Smap.add f (Arrow_t (collect_arg_types, rt)) env
         | _ -> failwith "Autre chose qu'une déclaration de fonction sous la racine de l'AST ??!?"
     in
+    let base_env = Smap.empty in (* TODO ajouter les builtins, true/false, ... *)
     let init_env = function
-        | {expr = AProgram (pl); loc = _} -> List.fold_left add_func Smap.empty pl
+        | {expr = AProgram (pl); loc = _} -> List.fold_left add_func base_env pl
         | _ -> failwith "La racine de l'AST n'est pas de type AProgram, étrange..."
     in
     let env = init_env p in
+    let compute_types env ert = (* ert = expected_return_type *)
+    let envs = ref [env] in
+    let get_env () = List.hd !envs in
+    let push_env n t = let env = List.hd !envs in envs := (Smap.add n t env)::(List.tl !envs) in
+    let scope_in () = envs := (List.hd envs)::envs in
+    let scope_out () = envs := List.tl envs in
+    let rec (<+=) t t' = match t, t' with
+        | Int_t, I64_t | Int_t, U64_t | Noreturn_t, _ -> true
+        | Var t, Var t' | t, Var t' | Var t, t' -> t <+= t'
+        | t, t' when t = t' -> true
+        | _ -> false
+    in
+    let rec compute_type = function
+        | {expr = AProgram _; loc = loc} -> failwith "impossible"
+        | {expr = AFundef _; loc = loc} -> failwith "impossible"
+        | {expr = AIdent i; loc = loc}-> if Smap.mem i env then Smap.find i (get_env ()) else raise (UndefinedNameError loc)
+        | {expr = AFun (name, argl); loc = loc} -> begin match Smap.find_opt name (get_env ()) with 
+                                | Some (Arrow_t (argtypes, rt)) -> 
+                                        let check_arg_type aname atype = if compute_type aname <> atype then raise ArgtypeNotMatch aname.loc in
+                                        List.iter2 check_arg_type argl argtypes;
+                                        rt
+                                | Some t -> raise (NotAFunction loc)
+                                | _ -> raise (UndefinedNameError (name, loc)) end
+        | {expr = AParam _; loc = loc} -> failwith "impossible"
+        | {expr = ABlock b; loc = loc} -> scope_in (); let res = List.fold_left (fun acc e -> compute_type e) Void_t b in scope_out (); res
+        | {expr = AReturn r; loc = loc} -> begin match r with
+                        | None -> if ert = Void_t then Noreturn_t else raise (InvalidReturnType (ert, Void_t, loc))
+                        | Some e -> let rt = compute_type env e in if e = ert then Noreturn_t else raise (InvalidReturnType (ert, e, loc)) end
+        | {expr = ADecl (mut, name, t, e); loc = loc} -> begin match mut with
+                | AConst -> let e_type = compute_type e in 
+                    if e_type <+= t && e_type <> Noreturn_t then push_env name t else raise (IncompatibleExpressionType (t, e_type, loc)); Void_t 
+                | AVar -> let e_type = compute_type e in 
+                    if e_type <+= t && e_type <> Noreturn_t then push_env name (Var_t t) else raise (IncompatibleExpressionType (t, e_type, loc)); Void_t 
+                    (*TODO check que la variable est utilisée*)
+            end
+        | {expr = AConst; loc = loc} -> failwith "impossible"
+        | {expr = AVar; loc = loc} -> failwith "impossible"
+        | {expr = AIf (cond, b1, b2_opt); loc = loc} -> let cond_t = compute_type cond in if cond_t <> Bool_t then raise (ConditionNotBool (cond_t, cond.loc)) else
+            begin match b2_opt with
+                | Some b2 -> let b1_t = compute_type b1 and b2_t = compute_type b2 in if b1 <+= b2 then b2 else if b2 <+= b1 then b1 else raise (IncompatibleElseType (b1_t, b2_t, loc))
+                | None -> compute_type b1
+            end
+        | {expr = AWhile (cond, b); loc = loc} -> let cond_t = compute_type cond in if cond_t <> Bool_t then raise (ConditionNotBool (cond_t, cond.loc))
+                                                  else compute_type b
+        | {expr = ABreak; loc} -> Noreturn_t
+        | {expr = AContinue; loc} -> Noreturn_t
+        | {expr = ADefer e; loc} -> let e_t = compute_type e in if e_t <+= Void_t then e_t else raise (DeferNotVoid (e_t, loc))
+        | {expr = AAssign (name_opt, e); loc} -> 
+            begin match name_opt with
+                | Some name ->
+                        if Smap.mem name (get_env ()) then
+                            let e_t = compute_type e in
+                            if e_t <+= (Smap.find name (get_env ())) then
+                                Void_t
+                            else raise (IncompatibleExpressionType (t, e_type, loc))
+                        else raise (UndefinedNameError (name, loc))
+                | None -> compute_type e; Void_t
+            end
+        | APrint of string * program list
+        | {expr = AInt v; loc} -> Int_t
+        | {expr = AUop (uop, e); loc} ->
+                begin match uop with
+                    | Neg -> let e_t = compute_type e in if e_t = I64_t || e_t = Int_t then e_t else raise (OperandTypeError (e_t, e.loc))
+                    | Not -> let e_t = compute_type e in if e_t = Bool_t then e_t else raise (OperandTypeError (e_t, e.loc))
+                end
+        | {expr = ABop (bop, e1, e2); loc} ->
+                let num t1 t2 = match t1, t2 with
+                    | Int_t, t -> Int_t <+= t
+                    | t, Int_t -> Int_t <+= t
+                    | I64_t, I64_t | U64_t, U64_t -> true
+                    | _ -> false
+                in
+                let t1 = compute_type e1 and t2 = compute_type e2 in
+                begin match bop with
+                    | BEq | BNeq -> if num t1 t2 || (t1 = t2 && t1 = Bool_t) then Bool_t else raise (TwoOperandTypeError (t1, t2, loc))
+                    | BLt | BLeq | BGt | BGeq -> if num t1 t2 then Bool_t else raise (TwoOperandTypeError (t1, t2, loc))
+                    | BAdd | BSub | BMul -> if num t1 t2 then if t1 <+= t2 then t2 else t1 else raise (TwoOperandTypeError (t1, t2, loc))
+                    | BAnd| BOr -> if t1 = t2 && t1 = Bool_t then Bool_t else raise (TwoOperandTypeError (t1, t2, loc))
+                end
+        | {expr = AUnreachable; loc} -> Noreturn_t
+    in in
     let check_func = function
         | {expr = AFundef (pub, fname, argl, rt, b); loc = loc} ->
             let collect_arg env = function
@@ -34,6 +116,9 @@ let check_type p =
                 | _ -> failwith "It's a trap!"
             in
             let env = List.fold_left collect_arg env argl in
-            
         | _ -> failwith "Faut se ressaisir"
+
+        
+        
+        
 
