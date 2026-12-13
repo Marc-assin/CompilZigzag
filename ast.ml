@@ -1,3 +1,5 @@
+open Format
+
 exception Parsing_error of string
 
 type loc = Lexing.position * Lexing.position
@@ -47,6 +49,23 @@ and bop =
   | BOr
 
 and typ =
-    Arrow_t of typ list * typ |
-    Var_t of typ |
-    Void_t | Bool_t | Int_t | I64_t | U64_t | Noreturn_t
+    | Arrow_t of typ list * typ
+    | Var_t of typ
+    | Void_t | Bool_t | Int_t | I64_t | U64_t | Noreturn_t
+    | Invalid_t | Undefined_t
+
+let rec ts = function
+    | Arrow_t (tl, t) -> if tl = [] then ts t else 
+        let h = List.hd tl in
+        let tl = List.tl tl in
+        sprintf "%s -> %s" (ts h) (ts (Arrow_t (tl, t)))
+    | Var_t t -> sprintf "var (%s)" (ts t)
+    | Void_t -> "void"
+    | Bool_t -> "bool"
+    | Int_t -> "int"
+    | I64_t -> "i64"
+    | U64_t -> "u64"
+    | Noreturn_t -> "noreturn"
+    | Invalid_t -> "i̴͔̒n̸͇̽v̴̫̌a̵͇͒l̴̎ͅi̴̫͋d̵̗͑"
+    | Undefined_t -> "undefined"
+let type_to_string = ts

@@ -1,4 +1,6 @@
 open Ast
+open Format
+open Lexing
 
 module Smap = Map.Make(String)
 
@@ -9,6 +11,7 @@ exception UndefinedNameError of string * loc
 exception ArgtypeNotMatch of loc
 exception NotAFunction of loc
 exception InvalidReturnType of typ * typ * loc
+exception IncorrectArgsNumber of int * int * loc
 exception IncompatibleExpressionType of typ * typ * loc
 exception ConditionNotBool of typ * loc
 exception IncompatibleElseType of typ * typ * loc
@@ -16,6 +19,16 @@ exception DeferNotVoid of typ * loc
 exception FormatStringError of loc
 exception OperandTypeError of typ * loc
 exception TwoOperandTypeError of typ * typ * loc
+
+let find_all p f s acc =
+    let acc = ref acc in
+    let n = String.length s in
+    let pl = String.length p in
+    for i = 0 to n-pl-1 do
+        if (String.sub s i pl) = p then
+            acc := f i !acc;
+    done;
+    !acc
 
 let check_type p =
     let add_func env fnode =
@@ -31,32 +44,48 @@ let check_type p =
                                        else Smap.add f (Arrow_t (collect_arg_types al, rt)) env
         | _ -> failwith "Autre chose qu'une déclaration de fonction sous la racine de l'AST ??!?"
     in
-    let base_env = Smap.empty in (* TODO ajouter les builtins, true/false, ... *)
+    let base_env = Smap.of_list 
+    [
+        "true", Bool_t;
+        "false", Bool_t;
+        "divTrunc", Arrow_t ([I64_t; I64_t], I64_t);
+        "rem", Arrow_t ([I64_t; I64_t], I64_t);
+        "i64", Invalid_t;
+        "u64", Invalid_t;
+        "undefined", Undefined_t
+    ]
+    in (* TODO ajouter les trucs qui manquent *)
     let init_env = function
         | {expr = AProgram (pl); loc = _} -> List.fold_left add_func base_env pl
         | _ -> failwith "La racine de l'AST n'est pas de type AProgram, étrange..."
     in
     let env = init_env p in
-    let compute_types env ert = (* ert = expected_return_type *)
+    let compute_types env ert p = (* ert = expected_return_type *)
         let envs = ref [env] in
         let get_env () = List.hd !envs in
         let push_env n t = let env = List.hd !envs in envs := (Smap.add n t env)::(List.tl !envs) in
         let scope_in () = envs := (List.hd !envs)::!envs in
         let scope_out () = envs := List.tl !envs in
         let make_var = function Var_t t | t -> Var_t t in
+        let clear_vart = function
+            | Var_t t -> t
+            | t -> t
+        in
         let rec (<+=) t t' = match t, t' with
             | Int_t, I64_t | Int_t, U64_t | Noreturn_t, _ -> true
             | Var_t t, Var_t t' | t, Var_t t' | Var_t t, t' -> t <+= t'
             | t, t' when t = t' -> true
+            | Undefined_t, t -> true (* TODO vérifier que f(undefined) type correctement *)
             | _ -> false
         in
         let rec compute_type = function
             | {expr = AProgram _; loc = loc} -> failwith "impossible"
             | {expr = AFundef _; loc = loc} -> failwith "impossible"
-            | {expr = AIdent i; loc = loc}-> if Smap.mem i env then Smap.find i (get_env ()) else raise (UndefinedNameError (i, loc))
+            | {expr = AIdent i; loc = loc}-> if Smap.mem i (get_env ()) then Smap.find i (get_env ()) else raise (UndefinedNameError (i, loc))
             | {expr = AFun (name, argl); loc = loc} -> begin match Smap.find_opt name (get_env ()) with 
                                     | Some (Arrow_t (argtypes, rt)) -> 
-                                            let check_arg_type aname atype = if compute_type aname <> atype then raise (ArgtypeNotMatch aname.loc) in
+                                            let check_arg_type aname atype = if compute_type aname <+= atype then () else raise (ArgtypeNotMatch aname.loc) in
+                                            if List.length argl <> List.length argtypes then raise (IncorrectArgsNumber (List.length argtypes, List.length argl, loc));
                                             List.iter2 check_arg_type argl argtypes;
                                             rt
                                     | Some t -> raise (NotAFunction loc)
@@ -65,19 +94,20 @@ let check_type p =
             | {expr = ABlock b; loc = loc} -> scope_in (); let res = List.fold_left (fun acc e -> compute_type e) Void_t b in scope_out (); res
             | {expr = AReturn r; loc = loc} -> begin match r with
                             | None -> if ert = Void_t then Noreturn_t else raise (InvalidReturnType (ert, Void_t, loc))
-                            | Some e -> let rt = compute_type e in if rt = ert then Noreturn_t else raise (InvalidReturnType (ert, rt, loc)) end
+                            | Some e -> let rt = clear_vart (compute_type e) in if rt <+= ert then Noreturn_t else raise (InvalidReturnType (ert, rt, loc)) end
             | {expr = ADecl (mut, name, t, e); loc = loc} -> begin match mut with
-                    | AConst -> let e_type = compute_type e in 
+                    | {expr = AConst; loc = loc'} -> let e_type = compute_type e in 
                         if e_type <+= t && e_type <> Noreturn_t then push_env name t else raise (IncompatibleExpressionType (t, e_type, loc)); Void_t 
-                    | AVar -> let e_type = compute_type e in 
-                        if e_type <+= t && e_type <> Noreturn_t then push_env name (make_var t) else raise (IncompatibleExpressionType (t, e_type, loc)); Void_t 
+                    | {expr = AVar; loc = loc'} -> let e_type = compute_type e in 
+                        if e_type <+= t && e_type <> Noreturn_t then push_env name (make_var t) else raise (IncompatibleExpressionType (t, e_type, loc)); Void_t
+                    | _ -> failwith "Thou shan't be here"
                         (*TODO check que la variable est utilisée*)
                 end
             | {expr = AConst; loc = loc} -> failwith "impossible"
             | {expr = AVar; loc = loc} -> failwith "impossible"
             | {expr = AIf (cond, b1, b2_opt); loc = loc} -> let cond_t = compute_type cond in if cond_t <> Bool_t then raise (ConditionNotBool (cond_t, cond.loc)) else
                 begin match b2_opt with
-                    | Some b2 -> let b1_t = compute_type b1 and b2_t = compute_type b2 in if b1 <+= b2 then b2 else if b2 <+= b1 then b1 else raise (IncompatibleElseType (b1_t, b2_t, loc))
+                    | Some b2 -> let b1_t = compute_type b1 and b2_t = compute_type b2 in if b1_t <+= b2_t then b2_t else if b2_t <+= b1_t then b1_t else raise (IncompatibleElseType (b1_t, b2_t, loc))
                     | None -> compute_type b1
                 end
             | {expr = AWhile (cond, b); loc = loc} -> let cond_t = compute_type cond in if cond_t <> Bool_t then raise (ConditionNotBool (cond_t, cond.loc))
@@ -90,29 +120,31 @@ let check_type p =
                     | Some name ->
                             if Smap.mem name (get_env ()) then
                                 let e_t = compute_type e in
-                                if e_t <+= (Smap.find name (get_env ())) then
+                                let e_type = (Smap.find name (get_env ())) in
+                                if e_t <+= e_type then
                                     Void_t
-                                else raise (IncompatibleExpressionType (t, e_type, loc))
+                                else raise (IncompatibleExpressionType (e_t, e_type, loc))
                             else raise (UndefinedNameError (name, loc))
-                    | None -> compute_type e; Void_t
+                    | None -> ignore (compute_type e); Void_t
                 end
             | {expr = APrint (fs, argl); loc} ->
-                    let c = String.find_all "{}" (fun i acc -> acc+1) fs 0 in
-                    let c1 = String.find_all "}" (fun i acc -> acc+1) fs 0 in
-                    let c2 = String.find_all "{" (fun i acc -> acc+1) fs 0 in
+                    let c = find_all "{}" (fun i acc -> acc+1) fs 0 in
+                    let c1 = find_all "}" (fun i acc -> acc+1) fs 0 in
+                    let c2 = find_all "{" (fun i acc -> acc+1) fs 0 in
                     if List.length argl <> c || c1 <> c || c2 <> c then raise (FormatStringError (loc));
                     List.iter (fun a -> match compute_type a with 
                                             | Int_t | I64_t | U64_t | Bool_t | Var_t Int_t | Var_t U64_t | Var_t I64_t | Var_t Bool_t -> ()
                                             | _ -> raise (FormatStringError (loc))
-                              ) argl
+                    ) argl;
+                    Void_t
             | {expr = AInt v; loc} -> Int_t
             | {expr = AUop (uop, e); loc} ->
                     begin match uop with
-                        | Neg -> let e_t = compute_type e in if e_t = I64_t || e_t = Int_t then e_t else raise (OperandTypeError (e_t, e.loc))
-                        | Not -> let e_t = compute_type e in if e_t = Bool_t then e_t else raise (OperandTypeError (e_t, e.loc))
+                        | UNeg -> let e_t = compute_type e in if e_t = I64_t || e_t = Int_t then e_t else raise (OperandTypeError (e_t, e.loc))
+                        | UNot -> let e_t = compute_type e in if e_t = Bool_t then e_t else raise (OperandTypeError (e_t, e.loc))
                     end
             | {expr = ABop (bop, e1, e2); loc} ->
-                    let num t1 t2 = match t1, t2 with
+                    let num t1 t2 = match clear_vart t1, clear_vart t2 with
                         | Int_t, t -> Int_t <+= t
                         | t, Int_t -> Int_t <+= t
                         | I64_t, I64_t | U64_t, U64_t -> true
@@ -126,7 +158,11 @@ let check_type p =
                         | BAnd| BOr -> if t1 = t2 && t1 = Bool_t then Bool_t else raise (TwoOperandTypeError (t1, t2, loc))
                     end
             | {expr = AUnreachable; loc} -> Noreturn_t
-    in () in
+        in
+        let bt = compute_type p in
+        if ert = Void_t || bt = Noreturn_t then ()
+        else raise (InvalidReturnType (ert, bt, p.loc))
+    in
     let check_func = function
         | {expr = AFundef (pub, fname, argl, rt, b); loc = loc} ->
             let collect_arg env = function
@@ -135,9 +171,10 @@ let check_type p =
                 | {expr = AParam (None, t); loc = loc} -> env
                 | _ -> failwith "It's a trap!"
             in
-            let env = List.fold_left collect_arg env argl in () (* TODO *)
+            let env = List.fold_left collect_arg env argl in compute_types env rt b;
         | _ -> failwith "Faut se ressaisir"
-    in ()
-    
-    
+    in match p.expr with 
+        | AProgram p -> List.iter check_func p
+        | _ -> failwith "Something in here smells foul"
+
 
