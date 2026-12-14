@@ -24,7 +24,7 @@ let find_all p f s acc =
     let acc = ref acc in
     let n = String.length s in
     let pl = String.length p in
-    for i = 0 to n-pl-1 do
+    for i = 0 to n-pl do
         if (String.sub s i pl) = p then
             acc := f i !acc;
     done;
@@ -52,7 +52,9 @@ let check_type p =
         "rem", Arrow_t ([I64_t; I64_t], I64_t);
         "i64", Invalid_t;
         "u64", Invalid_t;
-        "undefined", Undefined_t
+        "undefined", Undefined_t;
+        "std", Invalid_t;
+        "noreturn", Noreturn_t
     ]
     in (* TODO ajouter les trucs qui manquent *)
     let init_env = function
