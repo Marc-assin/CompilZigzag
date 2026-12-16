@@ -6,11 +6,13 @@ module Smap = Map.Make(String)
 
 type env = typ Smap.t
 
+exception MainNotPub of loc
 exception NameError of string * loc
 exception UndefinedNameError of string * loc
 exception ArgtypeNotMatch of loc
 exception NotAFunction of loc
 exception InvalidReturnType of typ * typ * loc
+exception InvalidStmtType of typ * loc
 exception IncorrectArgsNumber of int * int * loc
 exception IncompatibleExpressionType of typ * typ * loc
 exception ConditionNotBool of typ * loc
@@ -19,6 +21,7 @@ exception DeferNotVoid of typ * loc
 exception FormatStringError of loc
 exception OperandTypeError of typ * loc
 exception TwoOperandTypeError of typ * typ * loc
+exception IntTypeError of loc
 
 let find_all p f s acc =
     let acc = ref acc in
@@ -29,6 +32,22 @@ let find_all p f s acc =
             acc := f i !acc;
     done;
     !acc
+
+let rec eval_int = function
+    | {expr = ABop (o, e1, e2); loc} ->
+            begin match o with 
+                | BAdd -> Int64.add (eval_int e1) (eval_int e2)
+                | BMul -> Int64.mul (eval_int e1) (eval_int e2)
+                | BSub -> Int64.sub (eval_int e1) (eval_int e2)
+                | _ -> failwith "How did we get here"
+            end
+    | {expr = AUop (o, e1); loc} ->
+            begin match o with 
+                | UNeg -> Int64.sub 0L (eval_int e1)
+                | _ -> failwith "How did we get here but unary"
+            end
+    | {expr = AInt i; loc} -> Int64.of_string i
+    | _ -> failwith "Oh hell no"
 
 let check_type p =
     let add_func env fnode =
@@ -93,15 +112,25 @@ let check_type p =
                                     | Some t -> raise (NotAFunction loc)
                                     | _ -> raise (UndefinedNameError (name, loc)) end
             | {expr = AParam _; loc = loc} -> failwith "impossible"
-            | {expr = ABlock b; loc = loc} -> scope_in (); let res = List.fold_left (fun acc e -> compute_type e) Void_t b in scope_out (); res
+            | {expr = ABlock b; loc = loc} -> scope_in (); let res = List.fold_left (fun acc e -> let t = compute_type e in if not (t <+= Void_t) then raise (InvalidStmtType (t, loc)); t) Void_t b in scope_out (); res
             | {expr = AReturn r; loc = loc} -> begin match r with
                             | None -> if ert = Void_t then Noreturn_t else raise (InvalidReturnType (ert, Void_t, loc))
                             | Some e -> let rt = clear_vart (compute_type e) in if rt <+= ert then Noreturn_t else raise (InvalidReturnType (ert, rt, loc)) end
-            | {expr = ADecl (mut, name, t, e); loc = loc} -> begin match mut with
-                    | {expr = AConst; loc = loc'} -> let e_type = compute_type e in 
-                        if e_type <+= t && e_type <> Noreturn_t then push_env name t else raise (IncompatibleExpressionType (t, e_type, loc)); Void_t 
+            | {expr = ADecl (mut, name, t, e); loc = loc} -> 
+                if Smap.mem name (get_env ()) then NameError (name, loc) |> raise;
+                begin match mut with
+                    | {expr = AConst; loc = loc'} -> let e_type = compute_type e in
+                        (if e_type = Int_t && t = U64_t then 
+                            let n = eval_int e in 
+                            (if (Int64.compare n 0L) < 0 then IntTypeError (e.loc) |> raise));
+                        if e_type <+= t && e_type <> Noreturn_t then push_env name t else raise (IncompatibleExpressionType (t, e_type, loc));
+                        Void_t
                     | {expr = AVar; loc = loc'} -> let e_type = compute_type e in 
-                        if e_type <+= t && e_type <> Noreturn_t then push_env name (make_var t) else raise (IncompatibleExpressionType (t, e_type, loc)); Void_t
+                        (if e_type = Int_t && t = U64_t then 
+                            let n = eval_int e in 
+                            (if (Int64.compare n 0L) < 0 then IntTypeError (e.loc) |> raise));
+                        if e_type <+= t && e_type <> Noreturn_t then push_env name (make_var t) else raise (IncompatibleExpressionType (t, e_type, loc));
+                        Void_t
                     | _ -> failwith "Thou shan't be here"
                         (*TODO check que la variable est utilisée*)
                 end
@@ -109,7 +138,7 @@ let check_type p =
             | {expr = AVar; loc = loc} -> failwith "impossible"
             | {expr = AIf (cond, b1, b2_opt); loc = loc} -> let cond_t = compute_type cond in if cond_t <> Bool_t then raise (ConditionNotBool (cond_t, cond.loc)) else
                 begin match b2_opt with
-                    | Some b2 -> let b1_t = compute_type b1 and b2_t = compute_type b2 in if b1_t <+= b2_t then b2_t else if b2_t <+= b1_t then b1_t else raise (IncompatibleElseType (b1_t, b2_t, loc))
+                    | Some b2 -> let b1_t = compute_type b1 and b2_t = compute_type b2 in if b1_t <+= b2_t && b2_t <+= Void_t then b2_t else if b2_t <+= b1_t && b1_t <+= Void_t then b1_t else raise (IncompatibleElseType (b1_t, b2_t, loc))
                     | None -> compute_type b1
                 end
             | {expr = AWhile (cond, b); loc = loc} -> let cond_t = compute_type cond in if cond_t <> Bool_t then raise (ConditionNotBool (cond_t, cond.loc))
@@ -123,8 +152,13 @@ let check_type p =
                             if Smap.mem name (get_env ()) then
                                 let e_t = compute_type e in
                                 let e_type = (Smap.find name (get_env ())) in
-                                if e_t <+= e_type then
+                                if e_t <+= e_type then begin
+                                    (if e_type = U64_t && e_t = Int_t then
+                                        let n = eval_int e in
+                                        (if (Int64.compare n Int64.zero) < 0 then
+                                            IntTypeError (e.loc) |> raise));
                                     Void_t
+                                end
                                 else raise (IncompatibleExpressionType (e_t, e_type, loc))
                             else raise (UndefinedNameError (name, loc))
                     | None -> ignore (compute_type e); Void_t
@@ -147,6 +181,8 @@ let check_type p =
                     end
             | {expr = ABop (bop, e1, e2); loc} ->
                     let num t1 t2 = match clear_vart t1, clear_vart t2 with
+                        | Int_t, U64_t -> let n = eval_int e1 in if (Int64.compare n 0L) < 0 then IntTypeError (e1.loc) |> raise else true
+                        | U64_t, Int_t -> let n = eval_int e2 in if (Int64.compare n 0L) < 0 then IntTypeError (e2.loc) |> raise else true
                         | Int_t, t -> Int_t <+= t
                         | t, Int_t -> Int_t <+= t
                         | I64_t, I64_t | U64_t, U64_t -> true
@@ -167,6 +203,7 @@ let check_type p =
     in
     let check_func = function
         | {expr = AFundef (pub, fname, argl, rt, b); loc = loc} ->
+            if (not pub) && fname = "main" then MainNotPub loc |> raise;
             let collect_arg env = function
                 | {expr = AParam (Some x, t); loc = loc} -> if Smap.mem x env then raise (NameError (x, loc))
                                                             else Smap.add x t env
@@ -178,5 +215,6 @@ let check_type p =
     in match p.expr with 
         | AProgram p -> List.iter check_func p
         | _ -> failwith "Something in here smells foul"
+
 
 

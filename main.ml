@@ -83,6 +83,8 @@ let () =
             localisation (Lexing.lexeme_start_p buf);
             eprintf "%s@." s;
             exit 1
+    | MainNotPub (l) ->
+            err l "Main function is not public\n"
     | NameError (s, l) ->
             err l (sprintf "Error: name '%s' is already defined\n" s)
     | UndefinedNameError (s, l) ->
@@ -93,6 +95,8 @@ let () =
             err l (sprintf "Error: this expression is not a function\n")
     | InvalidReturnType (a, b, l) ->
             err l (sprintf "Error: invalid return type: expected %s but got %s\n" (Ast.ts a) (Ast.ts b))
+    | InvalidStmtType (a, l) ->
+            err l (sprintf "Error: invalid statement type: expected <= void but got %s\n" (Ast.ts a))
     | IncorrectArgsNumber (a, b, l) ->
             err l (sprintf "Error: incorrect number of arguments : expected %d but got %d\n" a b)
     | IncompatibleExpressionType (a, b, l) ->
@@ -109,6 +113,6 @@ let () =
             err l (sprintf "Error: invalid operand type %s\n" (Ast.ts t))
     | TwoOperandTypeError (a, b, l) ->
             err l (sprintf "Error: invalid operand types %s and %s\n" (Ast.ts a) (Ast.ts b))
-
-
+    | IntTypeError (l) -> 
+            err l "Tried to use a negative number as a u64\n"
 
