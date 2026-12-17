@@ -27,6 +27,15 @@ exception ReturnInDefer of loc
 exception ConstAssign of string * loc
 exception UnusedName of string * loc 
 exception UnassignedVar of string * loc
+exception UnreachableCode of loc
+
+
+let localisation pos =
+    let pos = fst pos in
+    let l = pos.pos_lnum in
+    let c = pos.pos_cnum - pos.pos_bol + 1 in
+    eprintf "Line %d, characters %d-%d:\n" l (c-1) c
+
 
 let find_all p f s acc =
     let acc = ref acc in
@@ -136,8 +145,14 @@ let check_type p =
             | {expr = AParam _; loc = loc} -> failwith "impossible"
             | {expr = ABlock b; loc = loc} -> 
                 scope_in (); 
+                let unreachable_code = ref false in
                 let res = List.fold_left 
-                    (fun acc e -> let t = compute_type e in if not (t <+= Void_t) then raise (InvalidStmtType (t, loc)); t) 
+                    (fun acc e -> 
+                        let t = compute_type e in 
+                        if not (t <+= Void_t) then raise (InvalidStmtType (t, e.loc)); 
+                        if !unreachable_code then raise (UnreachableCode (e.loc));
+                        if t = Noreturn_t then unreachable_code := true;
+                        t)
                     Void_t 
                     b 
                 in 
@@ -149,7 +164,7 @@ let check_type p =
                     | None -> if ert = Void_t then Noreturn_t else raise (InvalidReturnType (ert, Void_t, loc))
                     | Some e -> 
                         let rt = clear_vart (compute_type e) in 
-                        if not (rt <+= ert) then raise (InvalidReturnType (ert, rt, loc));
+                        if not (rt <+= ert) || rt = Noreturn_t then raise (InvalidReturnType (ert, rt, loc));
                         if rt = Int_t && ert = U64_t then check_neg_u64 e;
                         Noreturn_t
                 end
@@ -177,7 +192,10 @@ let check_type p =
                         if b1_t <+= b2_t && b2_t <+= Void_t then b2_t 
                         else if b2_t <+= b1_t && b1_t <+= Void_t then b1_t 
                         else raise (IncompatibleElseType (b1_t, b2_t, loc))
-                    | None -> compute_type b1
+                    | None -> 
+                        let b1_t = compute_type b1 in 
+                        if not (b1_t <+= Void_t) then raise (InvalidStmtType (b1_t, b1.loc));
+                        Void_t  
                 end
             | {expr = AWhile (cond, b); loc = loc} -> 
                 let cond_t = compute_type cond in 
@@ -185,7 +203,8 @@ let check_type p =
                 if cond_t <> Bool_t then raise (ConditionNotBool (cond_t, cond.loc));
                 let bt = compute_type b in 
                 decr loop_cntr;
-                bt;
+                if not (bt <+= Void_t) then raise (InvalidStmtType (bt, b.loc));
+                Void_t;
             | {expr = ABreak; loc} -> 
                 if !loop_cntr = 0 then raise (NotInLoop loc);
                 Noreturn_t
@@ -208,7 +227,8 @@ let check_type p =
                         let e_t = compute_type e in
                         let ex_type = (Smap.find name (get_env ())) in
                         (match ex_type with 
-                            | Var_t _ -> decl_var := Smap.remove name !decl_var
+                            | Var_t _ -> decl_var := Smap.remove name !decl_var;
+                                decl_name := Smap.remove name !decl_name;
                             | _ -> raise (ConstAssign (name, loc)));
                         if not (e_t <+= ex_type) then raise (IncompatibleExpressionType (e_t, ex_type, loc));
                         if ex_type = U64_t && e_t = Int_t then check_neg_u64 e;
