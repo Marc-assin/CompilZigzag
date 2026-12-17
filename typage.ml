@@ -208,7 +208,8 @@ let check_type p =
                         let e_t = compute_type e in
                         let ex_type = (Smap.find name (get_env ())) in
                         (match ex_type with 
-                            | Var_t _ -> decl_var := Smap.remove name !decl_var
+                            | Var_t _ -> decl_var := Smap.remove name !decl_var;
+                                decl_name := Smap.remove name !decl_name;
                             | _ -> raise (ConstAssign (name, loc)));
                         if not (e_t <+= ex_type) then raise (IncompatibleExpressionType (e_t, ex_type, loc));
                         if ex_type = U64_t && e_t = Int_t then check_neg_u64 e;
