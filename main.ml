@@ -125,3 +125,5 @@ let () =
         err l (sprintf "Error: Never used %s\n" s)
     | UnassignedVar (s, l) ->
         err l (sprintf "Error: Never assigned %s\n" s)
+    | UnreachableCode (l) ->
+        err l "Error: Unreachable code\n"
