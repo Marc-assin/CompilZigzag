@@ -1,7 +1,7 @@
 {
     open Parser
     open Lexing
-    exception Lexing_error of char (* ligne puis caractère *)
+    exception Lexing_error of char 
 }
 
 let digit = ['0'-'9']
