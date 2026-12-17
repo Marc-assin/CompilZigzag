@@ -84,35 +84,44 @@ let () =
             eprintf "%s@." s;
             exit 1
     | MainNotPub (l) ->
-            err l "Main function is not public\n"
+        err l "Main function is not public\n"
     | NameError (s, l) ->
-            err l (sprintf "Error: name '%s' is already defined\n" s)
+        err l (sprintf "Error: name '%s' is already defined\n" s)
     | UndefinedNameError (s, l) ->
-            err l (sprintf "Error: undefined name '%s'\n" s)
+        err l (sprintf "Error: undefined name '%s'\n" s)
     | ArgtypeNotMatch l ->
-            err l (sprintf "Error: argument types do not match the function parameters\n")
+        err l (sprintf "Error: argument types do not match the function parameters\n")
     | NotAFunction l ->
-            err l (sprintf "Error: this expression is not a function\n")
+        err l (sprintf "Error: this expression is not a function\n")
     | InvalidReturnType (a, b, l) ->
-            err l (sprintf "Error: invalid return type: expected %s but got %s\n" (Ast.ts a) (Ast.ts b))
+        err l (sprintf "Error: invalid return type: expected %s but got %s\n" (Ast.ts a) (Ast.ts b))
     | InvalidStmtType (a, l) ->
-            err l (sprintf "Error: invalid statement type: expected <= void but got %s\n" (Ast.ts a))
+        err l (sprintf "Error: invalid statement type: expected <= void but got %s\n" (Ast.ts a))
     | IncorrectArgsNumber (a, b, l) ->
-            err l (sprintf "Error: incorrect number of arguments : expected %d but got %d\n" a b)
+        err l (sprintf "Error: incorrect number of arguments : expected %d but got %d\n" a b)
     | IncompatibleExpressionType (a, b, l) ->
-            err l (sprintf "Error: incompatible expression types: %s and %s\n" (Ast.ts a) (Ast.ts b))
+        err l (sprintf "Error: incompatible expression types: %s and %s\n" (Ast.ts a) (Ast.ts b))
     | ConditionNotBool (t, l) ->
-            err l (sprintf "Error: condition must be of type bool but has type %s\n" (Ast.ts t))
+        err l (sprintf "Error: condition must be of type bool but has type %s\n" (Ast.ts t))
     | IncompatibleElseType (a, b, l) ->
-            err l (sprintf "Error: the if branch has type %s but the else branch has type %s\n" (Ast.ts a) (Ast.ts b))
+        err l (sprintf "Error: the if branch has type %s but the else branch has type %s\n" (Ast.ts a) (Ast.ts b))
     | DeferNotVoid (t, l) ->
-            err l (sprintf "Error: deferred expression must be void but has type %s\n" (Ast.ts t))
+        err l (sprintf "Error: deferred expression must be void but has type %s\n" (Ast.ts t))
     | FormatStringError l ->
-            err l (sprintf "Error: invalid format string\n")
+        err l (sprintf "Error: invalid format string\n")
     | OperandTypeError (t, l) ->
-            err l (sprintf "Error: invalid operand type %s\n" (Ast.ts t))
+        err l (sprintf "Error: invalid operand type %s\n" (Ast.ts t))
     | TwoOperandTypeError (a, b, l) ->
-            err l (sprintf "Error: invalid operand types %s and %s\n" (Ast.ts a) (Ast.ts b))
+        err l (sprintf "Error: invalid operand types %s and %s\n" (Ast.ts a) (Ast.ts b))
     | IntTypeError (l) -> 
-            err l "Tried to use a negative number as a u64\n"
-
+        err l "Error: Tried to use a negative number as a u64\n"
+    | NotInLoop l ->
+        err l "Error: Tried to break or continue while not inside a loop since the last defer\n"
+    | ReturnInDefer l ->
+        err l "Error: Tried to return while inside a defer\n"
+    | ConstAssign (s, l) ->
+        err l (sprintf "Error: Tried to assign %s, but %s a constant \n" s s)
+    | UnusedName (s, l) ->
+        err l (sprintf "Error: Never used %s\n" s)
+    | UnassignedVar (s, l) ->
+        err l (sprintf "Error: Never assigned %s\n" s)
