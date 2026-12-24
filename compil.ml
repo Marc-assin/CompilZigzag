@@ -27,15 +27,15 @@ let zig_print_mul f rsp var_heights fs argl =
             failwith "Pas fait"
     in
     (* On sait que la string ne contient pas de { seul, qu'ils sont suivis de } *)
-    let sl = String.split_on_char '{' fs in 
-    let real_str_lst = ref (List.map (String.drop_first 1) sl) in 
-    if List.hd !real_str_lst <> "" then begin(* On veut print le début de la chaîne*)
-        str_list := (List.hd !real_str_lst)::!str_list;
+    let sl = ref (String.split_on_char '{' fs) in 
+    if List.hd !sl <> "" then begin(* On veut print le début de la chaîne*)
+        str_list := (List.hd !sl)::!str_list;
         incr nbr_str;
         fprintf f "\tmov $str%d, %%rdi\n\tcall my_printf\n" !nbr_str;
-        real_str_lst := List.tl !real_str_lst
+        sl := List.tl !sl
     end;
-    List.iter2 zig_print_solo !real_str_lst argl
+    let real_str_lst = List.map (String.drop_first 1) !sl in 
+    List.iter2 zig_print_solo real_str_lst argl
 
 let rec ecriture_rec f rsp var_heights = function
     | {expr = AProgram pl; loc} -> List.iter (ecriture_rec f rsp var_heights) pl 
@@ -63,3 +63,8 @@ let ecriture f ast =
     fprintf f "main :\n";
     ecriture_rec f rsp var_heights ast;
     (* A FAIRE à la fin mettre les strings*)
+    while !nbr_str >= 0 do 
+        fprintf f "str%d:\t.string \"%s\"" !nbr_str (List.hd !str_list);
+        decr nbr_str;
+        str_list := List.tl !str_list
+    done;

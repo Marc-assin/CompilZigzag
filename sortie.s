@@ -8,3 +8,4 @@ my_printf: pushq %rbp
 main :
 	mov $str0, %rdi
 	call my_printf
+str0:	.string "\n"
