@@ -13,12 +13,17 @@ type pile = {
 
 let rec calcul_expr f p = function 
     (*  Calcule une expression en utilisant les registres [%rax, %rcx, %rdx, %rsi] et place le résultat dans %rax *)
-    | {expr = AInt i; loc} -> 
+    | {expr = AInt i; loc; tp} -> 
         (* On bouge un entier 64 bits direct *)
         fprintf f "\tmovabsq $%s, %%rax\n" (String.replace_all ~sub:"_" ~by:"" i)
-    | {expr = AIdent i; loc} ->
-        fprintf f "\tmovq %d(%%rsp), %%rax\n" (p.rsp - Smap.find i p.var_heights)
-    | {expr = ABop (op, e1, e2); loc} ->
+    | {expr = AIdent i; loc; tp} ->
+        if i = "true" then
+            fprintf f "\tmovq $1, %%rax\n";
+        if i = "false" then 
+            fprintf f "\tmovq $0, %%rax\n";
+        if i <> "true" && i <> "false" then 
+            fprintf f "\tmovq %d(%%rsp), %%rax\n" (p.rsp - Smap.find i p.var_heights);
+    | {expr = ABop (op, e1, e2); loc; tp} ->
         calcul_expr f p e1;
         fprintf f "\tpushq %%rax\n";
         calcul_expr f p e2;
@@ -36,13 +41,26 @@ let zig_print_mul f p fs argl =
     fs : chaîne formattée avec les {}
     argl : liste d'arguments de type program *)
     let zig_print_solo str = function 
-        | { expr = AIdent i; loc } -> 
+        | { expr = AIdent i; loc ; tp} -> 
             (* On regarde le type de la variable pour changer le %[]*)
-            str_list := ("%d"^str)::!str_list;
+            begin match !tp with 
+                | Some U64_t -> 
+                    str_list := ("%u"^str)::!str_list;
+                    fprintf f "\tmovq %d(%%rsp), %%rsi\n" (p.rsp - Smap.find i p.var_heights)
+                | Some I64_t | Some Int_t -> 
+                    str_list := ("%d"^str)::!str_list;
+                    fprintf f "\tmovq %d(%%rsp), %%rsi\n" (p.rsp - Smap.find i p.var_heights)
+                | Some Bool_t -> 
+                    (* On met la chaîne true ou false *)
+                    str_list := ("%s"^str)::!str_list; 
+                    fprintf f "\tmovq %d(%%rsp), %%rsi\n\taddq $0, %%rsi\n" (p.rsp - Smap.find i p.var_heights); (* Place des drapeaux *)
+                    fprintf f "\tcmovz $false %%rsi\n"; (* On met la chaîne false *)
+                    fprintf f "\tcmovnz $true %%rsi\n"; (* On met la chaîne true *)
+                | _ -> failwith "Argument pas du bon type ???"
+            end;
             incr nbr_str;
             (* On récupère la variable et la place dans %rsi *)
-            fprintf f "\tmovq %d(%%rsp), %%rsi\n\tmov $str%d, %%rdi\n\tcall my_printf\n" 
-            (p.rsp - Smap.find i p.var_heights) !nbr_str
+            fprintf f "\tmov $str%d, %%rdi\n\tcall my_printf\n" !nbr_str;
         | { expr = AUnreachable; loc } -> 
             (* On fait planter avec un code d'erreur ? *)
             failwith "Pas fait"
@@ -128,6 +146,8 @@ let ecriture f ast =
     fprintf f "\tret\n\n";
     (* A la fin on met les strings*)
     fprintf f ".section .rodata\n";
+    fprintf f "\ttrue:\t.string \"true\"\n";
+    fprintf f "\tfalse:\t.string \"false\"\n";
     while !nbr_str >= 0 do 
         fprintf f "\tstr%d:\t.string \"%s\"\n" !nbr_str (List.hd !str_list);
         decr nbr_str;
