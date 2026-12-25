@@ -68,7 +68,7 @@ let check_type p =
         let collect_arg_types al =
             let collect_arg_type p acc = match p with
                 | {expr = AParam (_, t); loc = _} -> t::acc
-                | _ -> failwith "Ca devrait être un AParam dans l'AST. Suspicieux"
+                | _ -> failwith "Ca devrait être un AParam dans l'AST. Suspect."
             in
             List.fold_right collect_arg_type al []
         in

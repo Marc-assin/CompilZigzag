@@ -1,4 +1,6 @@
 # Compilateur Zigzag
+Prérequis :
+    OCaml version 5.5 et supérieures
 
 Pour compiler :
 ```bash
