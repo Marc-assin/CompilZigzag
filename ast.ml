@@ -44,10 +44,10 @@ and bop =
   | BGt
   | BGeq
   | BAdd
+  | BOr
   | BSub
   | BMul
   | BAnd
-  | BOr
 
 and typ =
     | Arrow_t of typ list * typ

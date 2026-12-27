@@ -2,7 +2,6 @@ open Ast
 open Printf
 
 module Smap = Map.Make(String)
-(* J'ai pas trouvé de meilleur nom *)
 let nbr_str = ref (-1) 
 let str_list = ref []
 
@@ -10,6 +9,8 @@ type pile = {
     rsp : int;
     var_heights : int Smap.t
 }
+
+let branch_cmt = ref 0
 
 let rec calcul_expr f p = function 
     (*  Calcule une expression en utilisant les registres [%rax, %rcx, %rdx, %rsi] et place le résultat dans %rax *)
@@ -32,7 +33,28 @@ let rec calcul_expr f p = function
             | BAdd -> fprintf f "\taddq %%rcx, %%rax\n"
             | BSub -> fprintf f "\tsubq %%rcx, %%rax\n"
             | BMul -> fprintf f "\timulq %%rcx, %%rax\n"
-            | _ -> failwith "Pas fait bop"
+            | BAnd -> fprintf f "\tand %%rcx, %%rax\n" 
+            | BOr -> fprintf f "\tor %%rcx, %%rax\n"
+            | BEq -> 
+                fprintf f "\tcmp %%rcx, %%rax\n"; (* positionne des drapeaux *)
+                fprintf f "\tje %d\n" !branch_cmt;
+                fprintf f "\tmov $0, %rax\n\tjmp %d"; (!branch_cmt+1)(* Si faux *)
+                fprintf f "%d:\n\tmov$1, %rax\n" !branch_cmt; (* Si vrai *)
+                fprintf f "%d:\n" (!branch_cmt+1); (* Sortir *)
+                incr branch_cmt;
+                incr branch_cmt
+            | BNeq -> 
+                fprintf f "\tcmp %%rcx, %%rax\n"; (* positionne des drapeaux *)
+                fprintf f "\tjne %d\n" !branch_cmt;
+                fprintf f "\tmov $0, %rax\n\tjmp %d"; (!branch_cmt+1)(* Si faux *)
+                fprintf f "%d:\n\tmov $1, %rax\n" !branch_cmt; (* Si vrai *)
+                fprintf f "%d:\n" (!branch_cmt+1); (* Sortir *)
+                incr branch_cmt;
+                incr branch_cmt
+            | BLt -> failwith "Pas fait bop"
+            | BLeq -> failwith "Pas fait bop"
+            | BGt -> failwith "Pas fait bop"
+            | BGeq -> failwith "Pas fait bop"
         end
     | _ -> failwith "Pas fait c_e"
 
@@ -54,8 +76,8 @@ let zig_print_mul f p fs argl =
                     (* On met la chaîne true ou false *)
                     str_list := ("%s"^str)::!str_list; 
                     fprintf f "\tmovq %d(%%rsp), %%rsi\n\taddq $0, %%rsi\n" (p.rsp - Smap.find i p.var_heights); (* Place des drapeaux *)
-                    fprintf f "\tcmovz $false %%rsi\n"; (* On met la chaîne false *)
-                    fprintf f "\tcmovnz $true %%rsi\n"; (* On met la chaîne true *)
+                    fprintf f "\tcmovz $false_str %%rsi\n"; (* On met la chaîne false *)
+                    fprintf f "\tcmovnz $true_str %%rsi\n"; (* On met la chaîne true *)
                 | _ -> failwith "Argument pas du bon type ???"
             end;
             incr nbr_str;
@@ -146,8 +168,8 @@ let ecriture f ast =
     fprintf f "\tret\n\n";
     (* A la fin on met les strings*)
     fprintf f ".section .rodata\n";
-    fprintf f "\ttrue:\t.string \"true\"\n";
-    fprintf f "\tfalse:\t.string \"false\"\n";
+    fprintf f "\ttrue_str:\t.string \"true\"\n";
+    fprintf f "\tfalse_str:\t.string \"false\"\n";
     while !nbr_str >= 0 do 
         fprintf f "\tstr%d:\t.string \"%s\"\n" !nbr_str (List.hd !str_list);
         decr nbr_str;
