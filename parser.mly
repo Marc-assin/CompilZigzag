@@ -52,7 +52,7 @@
 %start <Ast.program> file
 %%
 
-file : std f = fundef* EOF {{expr = AProgram(f); loc = $loc}}
+file : std f = fundef* EOF {{expr = AProgram(f); loc = $loc; tp = ref None}}
 
 std : TConst st = TIdent TEqual b = TBuiltin TLpar s = TString TRpar TSemicolon
         { if b = "import" && s = "std" && st = "std" then () else raise (Ast.Parsing_error (Format.sprintf ("Module std mal importé. Devrait être \"const std = @import(\"std\");")))}
@@ -60,12 +60,12 @@ std : TConst st = TIdent TEqual b = TBuiltin TLpar s = TString TRpar TSemicolon
 fundef : pub = TPub? TFn s = TIdent TLpar p = separated_list(TComma, param) TRpar t = type_stmt b = block 
         { {expr = AFundef ( (match pub with
                     | Some _ -> true
-                    | None -> false), s, p, t, b); loc = $loc}}
+                    | None -> false), s, p, t, b); loc = $loc; tp = ref None}}
 
 param :
         (* | b = block { b } *)
-        | TUnder TColon t = type_stmt { {expr = AParam (None, t); loc = $loc} }
-        | s = TIdent TColon t = type_stmt { {expr = AParam (Some s, t); loc = $loc} }
+        | TUnder TColon t = type_stmt { {expr = AParam (None, t); loc = $loc; tp = ref None} }
+        | s = TIdent TColon t = type_stmt { {expr = AParam (Some s, t); loc = $loc; tp = ref None} }
 
 type_stmt : s = TIdent
         { match s with
@@ -78,62 +78,62 @@ type_stmt : s = TIdent
         }
 
 block : TLacc sl = stmt* TRacc
-        { {expr = ABlock sl; loc = $loc} }
+        { {expr = ABlock sl; loc = $loc; tp = ref None} }
 
 stmt : e = expr TSemicolon
         { e }
     | TReturn e = expr? TSemicolon
-        { {expr = AReturn e; loc = $loc} }
+        { {expr = AReturn e; loc = $loc; tp = ref None} }
     | TConst s = TIdent TColon t2 = type_stmt TEqual e = expr TSemicolon
-        { {expr = ADecl ({expr = AConst; loc = $loc}, s, t2, e); loc = $loc} }
+        { {expr = ADecl ({expr = AConst; loc = $loc; tp = ref None}, s, t2, e); loc = $loc; tp = ref None} }
     | TVar s = TIdent TColon t2 = type_stmt TEqual e = expr TSemicolon
-        { {expr = ADecl ({expr = AVar; loc = $loc}, s, t2, e); loc = $loc} }
+        { {expr = ADecl ({expr = AVar; loc = $loc; tp = ref None}, s, t2, e); loc = $loc; tp = ref None} }
     | TIf TLpar ex = expr TRpar b = block e = else_stmt?
-        { {expr = AIf (ex, b, e); loc = $loc} }
+        { {expr = AIf (ex, b, e); loc = $loc; tp = ref None} }
     | TWhile TLpar e = expr TRpar b = block
-        { {expr = AWhile (e, b); loc = $loc} }
+        { {expr = AWhile (e, b); loc = $loc; tp = ref None} }
     | TBreak TSemicolon
-        { {expr = ABreak; loc = $loc} }
+        { {expr = ABreak; loc = $loc; tp = ref None} }
     | TContinue TSemicolon
-        { {expr = AContinue; loc = $loc} }
+        { {expr = AContinue; loc = $loc; tp = ref None} }
     | TDefer s = simple_stmt
-        { {expr = ADefer s; loc = $loc} }
+        { {expr = ADefer s; loc = $loc; tp = ref None} }
     | s = simple_stmt
         { s }
 
 simple_stmt : b = block
         { b }
     | TUnder TEqual e = expr TSemicolon
-        { {expr = AAssign (None, e); loc = $loc} }
+        { {expr = AAssign (None, e); loc = $loc; tp = ref None} }
     | i = TIdent TEqual e = expr TSemicolon
-        { {expr = AAssign (Some i, e); loc = $loc} }
+        { {expr = AAssign (Some i, e); loc = $loc; tp = ref None} }
     | st = TIdent TPoint d = TIdent TPoint pr = TIdent TLpar s = TString TComma TPoint TLacc p = separated_list(TComma, expr) TRacc TRpar TSemicolon
-        { if (st = "std") && (d = "debug") && (pr = "print") then {expr = APrint (s, p); loc = $loc} else raise (Ast.Parsing_error (Format.sprintf "\"%s.%s.%s\" is not \"std.debug.print\"." st d pr))}
+        { if (st = "std") && (d = "debug") && (pr = "print") then {expr = APrint (s, p); loc = $loc; tp = ref None} else raise (Ast.Parsing_error (Format.sprintf "\"%s.%s.%s\" is not \"std.debug.print\"." st d pr))}
 
 else_stmt : TElse b = block 
-        { {expr = b.expr; loc = $loc} }
+        { {expr = b.expr; loc = $loc; tp = ref None} }
     | TElse TIf TLpar ex = expr TRpar b = block el = else_stmt?
-        { {expr = AIf (ex, b, el); loc = $loc} }
+        { {expr = AIf (ex, b, el); loc = $loc; tp = ref None} }
 
 expr :
     | i = TInt
-        { {expr = AInt i; loc = $loc} }
+        { {expr = AInt i; loc = $loc; tp = ref None} }
     | i = TIdent
-        { {expr = AIdent i; loc = $loc} }
+        { {expr = AIdent i; loc = $loc; tp = ref None} }
     | TUnreachable
-        { {expr = AUnreachable; loc = $loc} }
+        { {expr = AUnreachable; loc = $loc; tp = ref None} }
     | TNot e = expr 
-        { {expr = AUop(UNot, e); loc = $loc} }
+        { {expr = AUop(UNot, e); loc = $loc; tp = ref None} }
     | TMinus e = expr %prec TNeg
-        { {expr = AUop(UNeg, e); loc = $loc} }
+        { {expr = AUop(UNeg, e); loc = $loc; tp = ref None} }
     | e1 = expr b = binop e2 = expr 
-        { {expr = ABop (b, e1, e2); loc = $loc} }
+        { {expr = ABop (b, e1, e2); loc = $loc; tp = ref None} }
     | f = TIdent TLpar e = separated_list(TComma, expr) TRpar
-        { {expr = AFun (f, e); loc = $loc} }
+        { {expr = AFun (f, e); loc = $loc; tp = ref None} }
     | f = TBuiltin TLpar e = separated_list(TComma, expr) TRpar
-        { {expr = AFun (f, e); loc = $loc}}
+        { {expr = AFun (f, e); loc = $loc; tp = ref None}}
     | TLpar e = expr TRpar 
-        { {expr = e.expr; loc = $loc} }
+        { {expr = e.expr; loc = $loc; tp = ref None} }
 
 %inline binop :
     TEqq

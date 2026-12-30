@@ -1,9 +1,7 @@
-
-(* Fichier principal de l'interprète mini-Turtle *)
-
 open Format
 open Lexing
 open Typage
+open Compil
 
 (* Option de compilation, pour s'arrêter à l'issue du parser *)
 let parse_only = ref false
@@ -21,7 +19,7 @@ let options =
     "--type-only", Arg.Set type_only,
     "  Pour s'arrêter après l'analyse sémantique (typage)"]
 
-let usage = "usage: mini-turtle [option] file.logo"
+let usage = "usage: zig [option] file.zig"
 
 (* localise une erreur en indiquant la ligne et la colonne *)
 let localisation pos =
@@ -52,20 +50,22 @@ let () =
   let buf = Lexing.from_channel f in
 
   try
-      (* Parsing: la fonction  Parser.prog transforme le tampon lexical en un
+      (* Parsing: la fonction  Parser.file transforme le tampon lexical en un
        arbre de syntaxe abstraite si aucune erreur (lexicale ou syntaxique)
        n'est détectée.
-       La fonction Lexer.token est utilisée par Parser.prog pour obtenir
+       La fonction Lexer.token est utilisée par Parser.file pour obtenir
        le prochain token. *)
     let p = Parser.file Lexer.token buf in
     close_in f;
-
     (* On s'arrête ici si on ne veut faire que le parsing *)
     if !parse_only then exit 0;
-    (* Interp.prog p *)
+
     Typage.check_type p;
     if !type_only then exit 0;
     
+    let f_out = open_out "sortie.s" in 
+    Compil.ecriture f_out p;
+
   with
     | Lexer.Lexing_error c ->
             (* Erreur lexicale. On récupère sa position absolue et
