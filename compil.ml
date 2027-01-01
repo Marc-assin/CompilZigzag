@@ -5,7 +5,7 @@ module Smap = Map.Make(String)
 let nbr_str = ref (-1) 
 let str_list = ref []
 
-type pile = {
+type pile = { (* TODO mettre en mutable et arrêter de se le refiler en arguments*)
     rsp : int;
     var_heights : int Smap.t
 }
@@ -25,6 +25,7 @@ let rec calcul_expr f p = function
         if i <> "true" && i <> "false" then 
             fprintf f "\tmovq %d(%%rsp), %%rax\n" (p.rsp - Smap.find i p.var_heights);
     | {expr = ABop (op, e1, e2); loc; tp} ->
+        (* Choisir la branche la plus petite comme premier argument, taille log pour les appels pile *)
         calcul_expr f p e1;
         fprintf f "\tpushq %%rax\n";
         calcul_expr f p e2;
@@ -35,26 +36,39 @@ let rec calcul_expr f p = function
             | BMul -> fprintf f "\timulq %%rcx, %%rax\n"
             | BAnd -> fprintf f "\tand %%rcx, %%rax\n" 
             | BOr -> fprintf f "\tor %%rcx, %%rax\n"
-            | BEq -> 
-                fprintf f "\tcmp %%rcx, %%rax\n"; (* positionne des drapeaux *)
-                fprintf f "\tje %d\n" !branch_cmt;
-                fprintf f "\tmov $0, %rax\n\tjmp %d"; (!branch_cmt+1)(* Si faux *)
-                fprintf f "%d:\n\tmov$1, %rax\n" !branch_cmt; (* Si vrai *)
-                fprintf f "%d:\n" (!branch_cmt+1); (* Sortir *)
-                incr branch_cmt;
-                incr branch_cmt
-            | BNeq -> 
-                fprintf f "\tcmp %%rcx, %%rax\n"; (* positionne des drapeaux *)
-                fprintf f "\tjne %d\n" !branch_cmt;
-                fprintf f "\tmov $0, %rax\n\tjmp %d"; (!branch_cmt+1)(* Si faux *)
-                fprintf f "%d:\n\tmov $1, %rax\n" !branch_cmt; (* Si vrai *)
-                fprintf f "%d:\n" (!branch_cmt+1); (* Sortir *)
-                incr branch_cmt;
-                incr branch_cmt
-            | BLt -> failwith "Pas fait bop"
-            | BLeq -> failwith "Pas fait bop"
-            | BGt -> failwith "Pas fait bop"
-            | BGeq -> failwith "Pas fait bop"
+            | BEq -> fprintf f "\tsubq %%rcx, %%rax\n";
+                     fprintf f "\tmov $1, %%rax\n\tmovnz $0, %%rax\n"
+            | BNeq -> fprintf f "\tsubq %%rcx, %%rax\n\tmovnz $1, %%rax\n"
+            | BLt -> fprintf f "\tsubq %%rcx, %%rax\n";
+                     let suf = (match !(e1.tp), !(e2.tp) with 
+                        | Some U64_t, _ | _, Some U64_t -> "ae"
+                        | _ -> "ge"
+                     ) in 
+                     fprintf f "\tmov $1, %%rax\n\tmov%s $0, %%rax\n" suf
+            | BLeq -> fprintf f "\tsubq %%rcx, %%rax\n";
+                     let suf = (match !(e1.tp), !(e2.tp) with 
+                        | Some U64_t, _ | _, Some U64_t -> "a"
+                        | _ -> "g"
+                     ) in 
+                     fprintf f "\tmov $1, %%rax\n\tmov%s $0, %%rax\n" suf
+            | BGt -> fprintf f "\tsubq %%rcx, %%rax\n";
+                     let suf = (match !(e1.tp), !(e2.tp) with 
+                        | Some U64_t, _ | _, Some U64_t -> "be"
+                        | _ -> "le"
+                     ) in 
+                     fprintf f "\tmov $1, %%rax\n\tmov%s $0, %%rax\n" suf
+            | BGeq -> fprintf f "\tsubq %%rcx, %%rax\n";
+                     let suf = (match !(e1.tp), !(e2.tp) with 
+                        | Some U64_t, _ | _, Some U64_t -> "b"
+                        | _ -> "l"
+                     ) in 
+                     fprintf f "\tmov $1, %%rax\n\tmov%s $0, %%rax\n" suf
+        end
+    | {expr = AUop (op, e); loc; tp} ->
+        calcul_expr f p e;
+        begin match op with 
+            | UNeg -> fprintf f "\tsubq $0, %%rax\n"
+            | UNot -> fprintf f "\txorq $1, %%rax\n"
         end
     | _ -> failwith "Pas fait c_e"
 
@@ -67,10 +81,10 @@ let zig_print_mul f p fs argl =
             (* On regarde le type de la variable pour changer le %[]*)
             begin match !tp with 
                 | Some U64_t -> 
-                    str_list := ("%u"^str)::!str_list;
+                    str_list := ("%llu"^str)::!str_list;
                     fprintf f "\tmovq %d(%%rsp), %%rsi\n" (p.rsp - Smap.find i p.var_heights)
                 | Some I64_t | Some Int_t -> 
-                    str_list := ("%d"^str)::!str_list;
+                    str_list := ("%lld"^str)::!str_list;
                     fprintf f "\tmovq %d(%%rsp), %%rsi\n" (p.rsp - Smap.find i p.var_heights)
                 | Some Bool_t -> 
                     (* On met la chaîne true ou false *)
@@ -153,7 +167,8 @@ let ecriture f ast =
     (* Création des fonctions *)
     fprintf f ".text\n.globl main\n\n";
     (* my_printf : réaligne la pile si besoin *)
-    fprintf f "my_printf: pushq %%rbp
+    fprintf f "my_printf: 
+    pushq %%rbp
     movq %%rsp, %%rbp
     andq $-16, %%rsp
     call printf
